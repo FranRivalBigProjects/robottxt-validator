@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robots.txt Validator - Check Syntax and Directives</title>
+<meta name="description" content="Paste or load a robots.txt file and validate its syntax line by line. Catches common errors in User-agent, Disallow, Allow, Sitemap, and Crawl-delay directives.">
+<meta name="google-site-verification" content="REPLACE_WITH_YOUR_VERIFICATION_CODE">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #0d0f12;
+  color: #d7dbe0;
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1.6;
+  padding: 24px 16px 60px 16px;
+}
+.wrap { max-width: 800px; margin: 0 auto; }
+h1 { font-size: 22px; color: #7ee787; margin-bottom: 6px; }
+.subtitle { color: #8b949e; font-size: 14px; margin-bottom: 24px; }
+.panel {
+  background: #14171a;
+  border: 1px solid #2a2f36;
+  border-radius: 6px;
+  padding: 18px;
+  margin-bottom: 20px;
+}
+.panel h2 { font-size: 15px; color: #58a6ff; margin-bottom: 12px; }
+label { display: block; font-size: 12px; color: #8b949e; margin: 10px 0 4px 0; }
+input[type="text"], textarea {
+  width: 100%;
+  background: #0a0c0e;
+  border: 1px solid #2a2f36;
+  border-radius: 4px;
+  color: #d7dbe0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  padding: 10px;
+}
+textarea { min-height: 220px; resize: vertical; }
+.btn {
+  background: #238636;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 10px 16px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  cursor: pointer;
+  margin-right: 8px;
+  margin-top: 10px;
+}
+.btn.secondary { background: #21262d; border: 1px solid #2a2f36; }
+.status { font-size: 13px; margin-top: 10px; }
+.status.ok { color: #7ee787; }
+.status.bad { color: #f85149; }
+.status.info { color: #58a6ff; }
+.summary { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; font-size: 13px; }
+.summary-item { color: #8b949e; }
+.summary-item b { color: #d7dbe0; }
+table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 12px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1c2026; vertical-align: top; }
+th { color: #8b949e; font-weight: 500; }
+.tag { display: inline-block; padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+.tag.ok { background: rgba(126,231,135,0.15); color: #7ee787; }
+.tag.warn { background: rgba(240,200,90,0.15); color: #f0c85a; }
+.tag.err { background: rgba(248,81,73,0.15); color: #f85149; }
+article { font-size: 13px; color: #a9b1bb; margin-top: 30px; }
+article h2 { font-size: 15px; color: #58a6ff; margin: 20px 0 8px 0; }
+article p { margin-bottom: 10px; }
+footer { text-align: center; font-size: 11px; color: #4a5158; margin-top: 40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Robots.txt Validator</h1>
+<p class="subtitle">Paste your robots.txt content, or try loading it from a live URL, and check every line for syntax problems.</p>
+
+<div class="panel">
+<h2>1. Load robots.txt</h2>
+<label>Site URL (optional)</label>
+<input type="text" id="siteUrl" placeholder="https://example.com">
+<button class="btn secondary" id="loadBtn">Try Loading from URL</button>
+<div class="status" id="loadStatus"></div>
+<label>Or paste content directly</label>
+<textarea id="robotsInput" placeholder="User-agent: *&#10;Disallow: /admin/&#10;Sitemap: https://example.com/sitemap.xml"></textarea>
+<button class="btn" id="validateBtn">Validate</button>
+</div>
+
+<div class="panel" id="resultsPanel" style="display:none;">
+<h2>2. Results</h2>
+<div class="summary" id="summaryBlock"></div>
+<table id="resultsTable">
+<thead><tr><th>Line</th><th>Content</th><th>Status</th><th>Note</th></tr></thead>
+<tbody id="resultsBody"></tbody>
+</table>
+</div>
+
+<article>
+<h2>Common Robots.txt Mistakes</h2>
+<p>The most frequent errors are directives placed before any User-agent line, disallow paths missing a leading slash, and typos in directive names like "Disalow" instead of "Disallow". Search engines will usually ignore malformed lines rather than throwing an error, which means a broken robots.txt can silently fail to block what you intended.</p>
+<h2>Why Loading from URL Sometimes Fails</h2>
+<p>Most websites do not send CORS headers on their robots.txt file, so your browser will block the request when trying to load it from another domain. If that happens, open the file directly in your browser and paste the content here instead.</p>
+</article>
+
+<footer>Client-side tool. Nothing you paste here is stored or sent anywhere.</footer>
+</div>
+
+<script>
+var VALID_DIRECTIVES = ['user-agent', 'disallow', 'allow', 'sitemap', 'crawl-delay', 'host', 'clean-param'];
+
+function loadFromUrl() {
+  var url = document.getElementById('siteUrl').value.trim();
+  var statusEl = document.getElementById('loadStatus');
+  if (!url) {
+    statusEl.innerHTML = 'Enter a site URL first.';
+    statusEl.className = 'status bad';
+    return;
+  }
+  if (url.charAt(url.length - 1) !== '/') { url = url + '/'; }
+  var target = url + 'robots.txt';
+  statusEl.innerHTML = 'Trying to load ' + target + ' ...';
+  statusEl.className = 'status info';
+
+  fetch(target).then(function(response) {
+    if (!response.ok) {
+      throw new Error('Status ' + response.status);
+    }
+    return response.text();
+  }).then(function(text) {
+    document.getElementById('robotsInput').value = text;
+    statusEl.innerHTML = 'Loaded successfully.';
+    statusEl.className = 'status ok';
+  }).catch(function(err) {
+    statusEl.innerHTML = 'Could not load automatically (likely blocked by CORS). Please paste the content manually below.';
+    statusEl.className = 'status bad';
+  });
+}
+
+function validateRobots() {
+  var content = document.getElementById('robotsInput').value;
+  var lines = content.split('\n');
+  var resultsBody = document.getElementById('resultsBody');
+  var html = '';
+  var userAgentCount = 0;
+  var disallowCount = 0;
+  var allowCount = 0;
+  var sitemapCount = 0;
+  var errorCount = 0;
+  var warnCount = 0;
+  var seenDirectiveBeforeUA = false;
+  var hasSeenUA = false;
+
+  var i;
+  for (i = 0; i < lines.length; i++) {
+    var raw = lines[i];
+    var line = raw.trim();
+    var lineNum = i + 1;
+
+    if (!line) { continue; }
+    if (line.charAt(0) === '#') {
+      html += row(lineNum, escapeHtml(line), 'ok', 'Comment');
+      continue;
+    }
+
+    var colonIndex = line.indexOf(':');
+    if (colonIndex === -1) {
+      html += row(lineNum, escapeHtml(line), 'err', 'Missing colon; not a valid directive line');
+      errorCount++;
+      continue;
+    }
+
+    var directive = line.substring(0, colonIndex).trim().toLowerCase();
+    var value = line.substring(colonIndex + 1).trim();
+
+    if (VALID_DIRECTIVES.indexOf(directive) === -1) {
+      html += row(lineNum, escapeHtml(line), 'err', 'Unknown directive: ' + escapeHtml(directive));
+      errorCount++;
+      continue;
+    }
+
+    if (directive === 'user-agent') {
+      hasSeenUA = true;
+      userAgentCount++;
+      html += row(lineNum, escapeHtml(line), 'ok', 'Defines a user agent block');
+      continue;
+    }
+
+    if (!hasSeenUA) {
+      html += row(lineNum, escapeHtml(line), 'err', 'Directive appears before any User-agent line');
+      errorCount++;
+      continue;
+    }
+
+    if (directive === 'disallow') {
+      disallowCount++;
+      if (value && value.charAt(0) !== '/' && value !== '*') {
+        html += row(lineNum, escapeHtml(line), 'warn', 'Disallow value should usually start with /');
+        warnCount++;
+      } else {
+        html += row(lineNum, escapeHtml(line), 'ok', 'Blocks matching paths');
+      }
+      continue;
+    }
+
+    if (directive === 'allow') {
+      allowCount++;
+      if (value && value.charAt(0) !== '/' && value !== '*') {
+        html += row(lineNum, escapeHtml(line), 'warn', 'Allow value should usually start with /');
+        warnCount++;
+      } else {
+        html += row(lineNum, escapeHtml(line), 'ok', 'Explicitly allows matching paths');
+      }
+      continue;
+    }
+
+    if (directive === 'sitemap') {
+      sitemapCount++;
+      if (value.indexOf('http') !== 0) {
+        html += row(lineNum, escapeHtml(line), 'warn', 'Sitemap value should be a full URL');
+        warnCount++;
+      } else {
+        html += row(lineNum, escapeHtml(line), 'ok', 'Points to a sitemap');
+      }
+      continue;
+    }
+
+    if (directive === 'crawl-delay') {
+      if (isNaN(Number(value))) {
+        html += row(lineNum, escapeHtml(line), 'err', 'Crawl-delay should be a number');
+        errorCount++;
+      } else {
+        html += row(lineNum, escapeHtml(line), 'ok', 'Sets crawl delay in seconds');
+      }
+      continue;
+    }
+
+    html += row(lineNum, escapeHtml(line), 'ok', 'Recognized directive');
+  }
+
+  resultsBody.innerHTML = html || '<tr><td colspan="4">No content to validate.</td></tr>';
+
+  var summaryHtml = '';
+  summaryHtml += summaryItem('User-agent blocks', userAgentCount);
+  summaryHtml += summaryItem('Disallow rules', disallowCount);
+  summaryHtml += summaryItem('Allow rules', allowCount);
+  summaryHtml += summaryItem('Sitemaps', sitemapCount);
+  summaryHtml += summaryItem('Errors', errorCount);
+  summaryHtml += summaryItem('Warnings', warnCount);
+  document.getElementById('summaryBlock').innerHTML = summaryHtml;
+  document.getElementById('resultsPanel').style.display = 'block';
+}
+
+function summaryItem(label, value) {
+  return '<div class="summary-item">' + label + ': <b>' + value + '</b></div>';
+}
+
+function row(lineNum, content, status, note) {
+  var tagClass = status === 'ok' ? 'tag ok' : (status === 'warn' ? 'tag warn' : 'tag err');
+  var tagLabel = status === 'ok' ? 'OK' : (status === 'warn' ? 'WARNING' : 'ERROR');
+  return '<tr><td>' + lineNum + '</td><td>' + content + '</td><td><span class="' + tagClass + '">' + tagLabel + '</span></td><td>' + note + '</td></tr>';
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+document.getElementById('loadBtn').addEventListener('click', loadFromUrl);
+document.getElementById('validateBtn').addEventListener('click', validateRobots);
+</script>
+</body>
+</html>
